@@ -2,8 +2,8 @@ Print("==========================================")
 Print("       TnsrLang XOR Neural Network        ")
 Print("==========================================")
 
-let inputs = LoadCSV("xor_inputs.csv")
-let targets = LoadCSV("xor_targets.csv")
+let inputs = LoadCSV("data/xor_inputs.csv")
+let targets = LoadCSV("data/xor_targets.csv")
 
 // 2 Input Neurons, 4 Hidden Neurons, 1 Output Neuron
 let w1 = RandomMatrix(4, 2)

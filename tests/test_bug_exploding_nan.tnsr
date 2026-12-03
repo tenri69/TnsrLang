@@ -2,7 +2,7 @@ Print("==================================================")
 Print(" TEST CASE 2: Exploding Gradients & NaN Detection ")
 Print("==================================================")
 
-let dataset = LoadCSV("iris.csv")
+let dataset = LoadCSV("data/iris.csv")
 let X = Slice(dataset, 0, 50, 1, 5)
 let Y = OneHot(Slice(dataset, 0, 50, 0, 1), 3)
 

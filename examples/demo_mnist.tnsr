@@ -1,5 +1,5 @@
 Print("Laddar MNIST dataset...")
-let data = LoadCSV("mnist_train.csv")
+let data = LoadCSV("data/mnist_train.csv")
 Print("Dataset laddat!")
 
 // Extrahera labels (kolumn 0) och pixlar (kolumn 1-784)
@@ -56,6 +56,6 @@ let final_loss = CrossEntropyLoss(logits_final, Y)
 Print(final_loss)
 
 Print("Sparar modellvikter...")
-Save(W1, "W1.tnsrdata")
-Save(W2, "W2.tnsrdata")
+Save(W1, "weights/W1.tnsrdata")
+Save(W2, "weights/W2.tnsrdata")
 Print("Klart!")

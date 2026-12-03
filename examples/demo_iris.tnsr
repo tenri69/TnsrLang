@@ -3,8 +3,8 @@ Print("       TnsrLang Iris Classification        ")
 Print("==========================================")
 
 // 1. Läs in Iris-datasetet (150 rader: 1 kolumn label, 4 kolumner mätvärden)
-Print("Laddar iris.csv...")
-let dataset = LoadCSV("iris.csv")
+Print("Laddar data/iris.csv...")
+let dataset = LoadCSV("data/iris.csv")
 Print("Dataset laddat! (150 prover, 4 features)")
 
 // 2. Dela upp i Träningsdata (120 prover) och Testdata (30 prover)
@@ -80,8 +80,8 @@ Print("Faktiska etiketter (One-Hot) för samma 3 blommor:")
 Print(Slice(Y_test, 0, 3, 0, 3))
 
 // 7. Spara vikterna till binärfil
-Save(W1, "iris_W1.tnsrdata")
-Save(W2, "iris_W2.tnsrdata")
-Print("Modellvikter sparade till disk (iris_W1.tnsrdata, iris_W2.tnsrdata)!")
+Save(W1, "weights/iris_W1.tnsrdata")
+Save(W2, "weights/iris_W2.tnsrdata")
+Print("Modellvikter sparade till disk (weights/iris_W1.tnsrdata, weights/iris_W2.tnsrdata)!")
 Print("==========================================")
 

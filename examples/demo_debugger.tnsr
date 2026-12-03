@@ -4,7 +4,7 @@ Print("==========================================")
 
 // 1. Läs in Iris-datasetet
 Print("Laddar träningsdata...")
-let dataset = LoadCSV("iris.csv")
+let dataset = LoadCSV("data/iris.csv")
 let X = Slice(dataset, 0, 120, 1, 5)
 let labels = Slice(dataset, 0, 120, 0, 1)
 let Y = OneHot(labels, 3)

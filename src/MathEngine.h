@@ -43,11 +43,16 @@ struct TensorImpl {
     std::vector<std::shared_ptr<TensorImpl>> parents;
     std::function<void()> backward_op;
 
+    void ensure_grad() {
+        if (grad.size() != data.size()) {
+            grad.assign(data.size(), 0.0);
+        }
+    }
+
     TensorImpl(const std::vector<size_t>& s) : shape(s) {
         size_t num = 1;
         for (auto d : shape) num *= d;
         data.assign(num, 0.0);
-        grad.assign(num, 0.0);
     }
     
     TensorImpl(const std::vector<size_t>& s, const std::vector<double>& vals) : shape(s), data(vals) {
@@ -56,7 +61,6 @@ struct TensorImpl {
         if (vals.size() != num) {
             throw std::invalid_argument("Size of values does not match shape dimensions");
         }
-        grad.assign(num, 0.0);
     }
 };
 
@@ -83,8 +87,14 @@ public:
     double get(size_t r, size_t c) const { return impl->data[r * cols() + c]; }
     void set(size_t r, size_t c, double val) { impl->data[r * cols() + c] = val; }
     
-    double get_grad(size_t r, size_t c) const { return impl->grad[r * cols() + c]; }
-    void set_grad(size_t r, size_t c, double val) { impl->grad[r * cols() + c] = val; }
+    double get_grad(size_t r, size_t c) const {
+        if (impl->grad.empty()) return 0.0;
+        return impl->grad[r * cols() + c];
+    }
+    void set_grad(size_t r, size_t c, double val) {
+        impl->ensure_grad();
+        impl->grad[r * cols() + c] = val;
+    }
 
     Tensor operator+(const Tensor& other) const;
     Tensor operator-(const Tensor& other) const;

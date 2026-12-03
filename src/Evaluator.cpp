@@ -57,11 +57,18 @@ Evaluator::Evaluator(std::ostream& out) : out(out), environment(&globalEnv), las
         if (args.size() != 2) throw std::runtime_error("SGD_Step expects 2 arguments: (weights, learning_rate)");
         Tensor w = args[0];
         double lr = args[1].get(0, 0);
-        Tensor out(w.impl->rows(), w.impl->cols());
-        for (size_t i = 0; i < out.impl->data.size(); ++i) {
-            out.impl->data[i] = w.impl->data[i] - w.impl->grad[i] * lr;
+        if (!w.impl->grad.empty()) {
+            double* data = w.impl->data.data();
+            double* grad = w.impl->grad.data();
+            const size_t n = w.impl->data.size();
+            for (size_t i = 0; i < n; ++i) {
+                data[i] -= grad[i] * lr;
+                grad[i] = 0.0;
+            }
         }
-        return out;
+        w.impl->parents.clear();
+        w.impl->backward_op = nullptr;
+        return w;
     });
 
     globalEnv.defineNative("DotProduct", [](const std::vector<Tensor>& args) {
@@ -97,7 +104,9 @@ Evaluator::Evaluator(std::ostream& out) : out(out), environment(&globalEnv), las
     globalEnv.defineNative("ZeroGrad", [](const std::vector<Tensor>& args) {
         if (args.size() != 1) throw std::runtime_error("ZeroGrad expects 1 argument");
         Tensor w = args[0];
-        std::fill(w.impl->grad.begin(), w.impl->grad.end(), 0.0);
+        if (!w.impl->grad.empty()) {
+            std::fill(w.impl->grad.begin(), w.impl->grad.end(), 0.0);
+        }
         return w;
     });
 
@@ -129,15 +138,20 @@ Evaluator::Evaluator(std::ostream& out) : out(out), environment(&globalEnv), las
         double max_norm = args[1].get(0, 0);
         return ClipGradNorm(args[0], max_norm);
     });
+}
 
-    globalEnv.defineNative("CorruptTensorNaN", [](const std::vector<Tensor>& args) {
-        if (args.empty()) throw std::runtime_error("CorruptTensorNaN expects 1 argument");
-        Tensor copy(args[0].rows(), args[0].cols(), args[0].impl->data);
-        if (!copy.impl->data.empty()) {
-            copy.impl->data[0] = std::numeric_limits<double>::quiet_NaN();
-        }
-        return copy;
-    });
+void Evaluator::setDebugNN(bool enable) {
+    debugNN = enable;
+    if (enable) {
+        globalEnv.defineNative("CorruptTensorNaN", [](const std::vector<Tensor>& args) {
+            if (args.empty()) throw std::runtime_error("CorruptTensorNaN expects 1 argument");
+            Tensor copy(args[0].rows(), args[0].cols(), args[0].impl->data);
+            if (!copy.impl->data.empty()) {
+                copy.impl->data[0] = std::numeric_limits<double>::quiet_NaN();
+            }
+            return copy;
+        });
+    }
 }
 
 void Evaluator::evaluate(const std::vector<std::unique_ptr<Stmt>>& statements) {
@@ -257,7 +271,11 @@ void Evaluator::visit(LoadCSVExpr& expr) {
 void Evaluator::visit(PropertyGetExpr& expr) {
     Tensor obj = evaluate(*expr.object);
     if (expr.name == "grad") {
-        lastValue = Tensor(obj.impl->rows(), obj.impl->cols(), obj.impl->grad);
+        if (obj.impl->grad.empty()) {
+            lastValue = Tensor(obj.impl->rows(), obj.impl->cols());
+        } else {
+            lastValue = Tensor(obj.impl->rows(), obj.impl->cols(), obj.impl->grad);
+        }
     } else {
         throw std::runtime_error("Unknown property: " + expr.name);
     }

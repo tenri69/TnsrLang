@@ -76,19 +76,19 @@ cd ..
 ### 1. XOR Neural Network
 Train a multi-layer perceptron to learn the non-linear XOR logic gate:
 ```bash
-./tnsrlang demo_xor.tnsr
+./tnsrlang examples/demo_xor.tnsr
 ```
 
 ### 2. MNIST Digit Recognition
 Train a 2-layer neural network (784 -> 64 -> 10) on 1,000 handwritten digit samples using Cross-Entropy Loss:
 ```bash
-./tnsrlang demo_mnist.tnsr
+./tnsrlang examples/demo_mnist.tnsr
 ```
 
 ### 3. Fisher's Iris Flower Classification
 Train an MLP (4 -> 16 -> 3) on the canonical 150-sample Iris dataset to classify flower species with >95% accuracy (see [SHOWCASE.md](SHOWCASE.md)):
 ```bash
-./tnsrlang demo_iris.tnsr
+./tnsrlang examples/demo_iris.tnsr
 ```
 
 ### 4. Neural Network Debugger
@@ -97,10 +97,10 @@ TnsrLang includes a native Neural Network Debugger designed to detect, isolate, 
 
 ```bash
 # Run continuous real-time health monitoring on any model:
-./tnsrlang --debug-nn demo_iris.tnsr
+./tnsrlang --debug-nn examples/demo_iris.tnsr
 
 # Run the dedicated debugger feature showcase:
-./tnsrlang demo_debugger.tnsr
+./tnsrlang examples/demo_debugger.tnsr
 ```
 
 #### Real Diagnostic Output (Iris Classification Hidden Layer):
@@ -139,7 +139,7 @@ Open [http://localhost:8080](http://localhost:8080) in your browser:
 
 ```javascript
 // 1. Initialize data & weights
-let X = LoadCSV("mnist_train.csv")
+let X = LoadCSV("data/mnist_train.csv")
 let labels = Slice(X, 0, 1000, 0, 1)
 let pixels = Slice(X, 0, 1000, 1, 785) * Vector([0.003921568]) // Normalize to 0-1
 let Y = OneHot(labels, 10)
@@ -169,8 +169,8 @@ while epoch < 100 {
 }
 
 // 3. Save Model
-Save(W1, "W1.tnsrdata")
-Save(W2, "W2.tnsrdata")
+Save(W1, "weights/W1.tnsrdata")
+Save(W2, "weights/W2.tnsrdata")
 Print("Model trained and saved successfully!")
 ```
 
@@ -191,15 +191,28 @@ For complete syntax details, see the [Syntax Guide (SYNTAX.md)](SYNTAX.md).
 │   ├── MathEngine.h / MathEngine.cpp# Tensor logic, AutoGrad & matrix math
 │   ├── httplib.h                    # Embedded single-header HTTP server
 │   └── main.cpp                     # CLI entrypoint & web server
+├── examples/                        # Training demos & debugger showcase
+│   ├── demo_debugger.tnsr           # Neural Network Debugger showcase
+│   ├── demo_iris.tnsr               # Fisher's Iris classification training
+│   ├── demo_mnist.tnsr              # MNIST neural network training
+│   └── demo_xor.tnsr                # XOR problem training script
+├── tests/                           # Regression & NN bug isolation tests
+│   ├── test.tnsr                    # Core AutoGrad backward test
+│   ├── test_bug_dying_relu.tnsr     # Dying ReLU detection test
+│   ├── test_bug_exploding_nan.tnsr  # Exploding gradient & clipping test
+│   ├── test_bug_nan_assert.tnsr     # NaN AssertHealthy halt test
+│   └── test_bug_vanishing.tnsr      # Vanishing gradient detection test
+├── data/                            # Benchmark datasets
+│   ├── iris.csv                     # 150-sample Iris benchmark dataset
+│   ├── mnist_train.csv              # 1000 MNIST training samples
+│   └── xor_inputs.csv / xor_targets.csv # XOR dataset
+├── weights/                         # Pre-trained weights for web canvas
+├── scripts/                         # Utility & automated test scripts
+│   ├── download_mnist.py            # MNIST dataset downloader
+│   └── run_tests.sh                 # Full build, demo & regression suite
 ├── public/                          # Web UI assets & playground
 │   ├── index.html                   # MNIST interactive canvas
 │   └── playground.html              # Web script editor
-├── demo_iris.tnsr                   # Fisher's Iris classification training
-├── demo_mnist.tnsr                  # MNIST neural network training
-├── demo_xor.tnsr                    # XOR problem training script
-├── iris.csv                         # 150-sample Iris benchmark dataset
-├── mnist_train.csv                  # 1000 MNIST training samples
-├── xor_inputs.csv / xor_targets.csv # XOR dataset
 ├── vscode-extension/                # VS Code syntax highlighting bundle
 ├── ARCHITECTURE.md                  # Detailed architectural deep dive & diagrams
 ├── CORE_CONCEPTS.md                 # Fundamental math and neural net primer

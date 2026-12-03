@@ -103,7 +103,7 @@ class Evaluator : public ASTVisitor {
 public:
     Evaluator(std::ostream& out = std::cout);
 
-    void setDebugNN(bool enable) { debugNN = enable; }
+    void setDebugNN(bool enable);
     bool isDebugNN() const { return debugNN; }
 
     void evaluate(const std::vector<std::unique_ptr<Stmt>>& statements);

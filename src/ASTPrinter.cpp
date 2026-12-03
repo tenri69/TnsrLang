@@ -156,7 +156,7 @@ void ASTPrinter::visit(ForStmt& stmt) {
     currentId = id;
 }
 
-void ASTPrinter::visit(IfStmt& stmt) {
+void ASTPrinter::visit(IfStmt& /*stmt*/) {
     currentId = pushNode("IfStmt");
 }
 
@@ -164,7 +164,7 @@ void ASTPrinter::visit(FunctionStmt& stmt) {
     currentId = pushNode("FunctionStmt: " + stmt.name);
 }
 
-void ASTPrinter::visit(ReturnStmt& stmt) {
+void ASTPrinter::visit(ReturnStmt& /*stmt*/) {
     currentId = pushNode("ReturnStmt");
 }
 
@@ -172,7 +172,7 @@ void ASTPrinter::visit(SaveStmt& stmt) {
     currentId = pushNode("SaveStmt: " + stmt.filename);
 }
 
-void ASTPrinter::visit(BackwardStmt& stmt) {
+void ASTPrinter::visit(BackwardStmt& /*stmt*/) {
     currentId = pushNode("BackwardStmt");
 }
 
@@ -185,11 +185,11 @@ void ASTPrinter::visit(PropertyGetExpr& expr) {
     currentId = pushNode("Property: ." + expr.name);
 }
 
-void ASTPrinter::visit(IndexExpr& expr) {
+void ASTPrinter::visit(IndexExpr& /*expr*/) {
     currentId = pushNode("Index");
 }
 
-void ASTPrinter::visit(WhileStmt& stmt) {
+void ASTPrinter::visit(WhileStmt& /*stmt*/) {
     currentId = pushNode("WhileStmt");
 }
 

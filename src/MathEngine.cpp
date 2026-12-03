@@ -21,7 +21,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
-#include <set>
+#include <unordered_set>
 #include <random>
 
 namespace tnsr {
@@ -31,12 +31,12 @@ namespace tnsr {
 // by calling `backward_op` on each tensor in reverse topological order.
 void Tensor::backward() {
     std::vector<std::shared_ptr<TensorImpl>> topo;
-    std::set<TensorImpl*> visited;
+    std::unordered_set<TensorImpl*> visited;
     
     std::function<void(std::shared_ptr<TensorImpl>)> build_topo = [&](std::shared_ptr<TensorImpl> v) {
         if (visited.find(v.get()) == visited.end()) {
             visited.insert(v.get());
-            for (auto child : v->parents) {
+            for (auto& child : v->parents) {
                 build_topo(child);
             }
             topo.push_back(v);
@@ -45,163 +45,137 @@ void Tensor::backward() {
     
     build_topo(impl);
     
+    impl->ensure_grad();
     std::fill(impl->grad.begin(), impl->grad.end(), 1.0);
     
     for (auto it = topo.rbegin(); it != topo.rend(); ++it) {
         if ((*it)->backward_op) {
+            for (auto& parent : (*it)->parents) {
+                parent->ensure_grad();
+            }
             (*it)->backward_op();
         }
     }
 }
 
-// --- Operator Overloading & Broadcasting ---
-// Implements addition with support for "Broadcasting". If one tensor is a column vector
-// or row vector, it will automatically broadcast its values to match the dimensions 
-// of the larger matrix.
-Tensor Tensor::operator+(const Tensor& other) const {
-    if (impl->rows() == other.impl->rows() && impl->cols() == other.impl->cols()) {
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t i = 0; i < impl->data.size(); ++i) {
-            out.impl->data[i] = impl->data[i] + other.impl->data[i];
+namespace {
+
+// Shared implementation for element-wise addition (sign = +1.0) and subtraction (sign = -1.0)
+// with broadcasting across exact shapes, row vectors, column vectors, and scalars.
+Tensor applyElementwiseAddSub(const std::shared_ptr<TensorImpl>& a, const std::shared_ptr<TensorImpl>& b, double sign) {
+    const size_t a_rows = a->rows();
+    const size_t a_cols = a->cols();
+    const size_t b_rows = b->rows();
+    const size_t b_cols = b->cols();
+
+    if (a_rows == b_rows && a_cols == b_cols) {
+        Tensor out(a_rows, a_cols);
+        double* o_data = out.impl->data.data();
+        const double* a_data = a->data.data();
+        const double* b_data = b->data.data();
+        const size_t n = a->data.size();
+        for (size_t i = 0; i < n; ++i) {
+            o_data[i] = a_data[i] + sign * b_data[i];
         }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
+        auto o = out.impl;
         o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
-                a->grad[i] += o_ptr->grad[i];
-                b->grad[i] += o_ptr->grad[i];
-            }
-        };
-        return out;
-    } else if (impl->cols() == other.impl->cols() && other.impl->rows() == 1) {
-        // Broadcast across rows
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t r = 0; r < impl->rows(); ++r) {
-            for (size_t c = 0; c < impl->cols(); ++c) {
-                out.impl->data[r * impl->cols() + c] = impl->data[r * impl->cols() + c] + other.impl->data[c];
-            }
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t r = 0; r < o_ptr->rows(); ++r) {
-                for (size_t c = 0; c < o_ptr->cols(); ++c) {
-                    a->grad[r * o_ptr->cols() + c] += o_ptr->grad[r * o_ptr->cols() + c];
-                    b->grad[c] += o_ptr->grad[r * o_ptr->cols() + c];
-                }
-            }
-        };
-        return out;
-    } else if (impl->rows() == other.impl->rows() && other.impl->cols() == 1) {
-        // Broadcast across columns
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t r = 0; r < impl->rows(); ++r) {
-            for (size_t c = 0; c < impl->cols(); ++c) {
-                out.impl->data[r * impl->cols() + c] = impl->data[r * impl->cols() + c] + other.impl->data[r];
-            }
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t r = 0; r < o_ptr->rows(); ++r) {
-                for (size_t c = 0; c < o_ptr->cols(); ++c) {
-                    a->grad[r * o_ptr->cols() + c] += o_ptr->grad[r * o_ptr->cols() + c];
-                    b->grad[r] += o_ptr->grad[r * o_ptr->cols() + c];
-                }
-            }
-        };
-        return out;
-    } else if (other.impl->rows() == 1 && other.impl->cols() == 1) {
-        // Scalar broadcasting
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t i = 0; i < impl->data.size(); ++i) {
-            out.impl->data[i] = impl->data[i] + other.impl->data[0];
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
-                a->grad[i] += o_ptr->grad[i];
-                b->grad[0] += o_ptr->grad[i];
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            const double* og = o_ptr->grad.data();
+            double* ag = a->grad.data();
+            double* bg = b->grad.data();
+            const size_t len = o_ptr->grad.size();
+            for (size_t i = 0; i < len; ++i) {
+                ag[i] += og[i];
+                bg[i] += sign * og[i];
             }
         };
         return out;
     }
-    
-    throw std::invalid_argument("Dimensions must match or be broadcastable for addition");
+
+    if (a_cols == b_cols && b_rows == 1) {
+        Tensor out(a_rows, a_cols);
+        for (size_t r = 0; r < a_rows; ++r) {
+            for (size_t c = 0; c < a_cols; ++c) {
+                out.impl->data[r * a_cols + c] = a->data[r * a_cols + c] + sign * b->data[c];
+            }
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            const size_t rows = o_ptr->rows();
+            const size_t cols = o_ptr->cols();
+            for (size_t r = 0; r < rows; ++r) {
+                for (size_t c = 0; c < cols; ++c) {
+                    double g = o_ptr->grad[r * cols + c];
+                    a->grad[r * cols + c] += g;
+                    b->grad[c] += sign * g;
+                }
+            }
+        };
+        return out;
+    }
+
+    if (a_rows == b_rows && b_cols == 1) {
+        Tensor out(a_rows, a_cols);
+        for (size_t r = 0; r < a_rows; ++r) {
+            double b_val = sign * b->data[r];
+            for (size_t c = 0; c < a_cols; ++c) {
+                out.impl->data[r * a_cols + c] = a->data[r * a_cols + c] + b_val;
+            }
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            const size_t rows = o_ptr->rows();
+            const size_t cols = o_ptr->cols();
+            for (size_t r = 0; r < rows; ++r) {
+                double sum_g = 0.0;
+                for (size_t c = 0; c < cols; ++c) {
+                    double g = o_ptr->grad[r * cols + c];
+                    a->grad[r * cols + c] += g;
+                    sum_g += g;
+                }
+                b->grad[r] += sign * sum_g;
+            }
+        };
+        return out;
+    }
+
+    if (b_rows == 1 && b_cols == 1) {
+        Tensor out(a_rows, a_cols);
+        const double scalar = sign * b->data[0];
+        for (size_t i = 0; i < a->data.size(); ++i) {
+            out.impl->data[i] = a->data[i] + scalar;
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            double sum_g = 0.0;
+            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
+                double g = o_ptr->grad[i];
+                a->grad[i] += g;
+                sum_g += g;
+            }
+            b->grad[0] += sign * sum_g;
+        };
+        return out;
+    }
+
+    throw std::invalid_argument(
+        sign > 0.0
+            ? "Dimensions must match or be broadcastable for addition"
+            : "Dimensions must match or be broadcastable for subtraction");
+}
+
+} // namespace
+
+// --- Operator Overloading & Broadcasting ---
+Tensor Tensor::operator+(const Tensor& other) const {
+    return applyElementwiseAddSub(impl, other.impl, 1.0);
 }
 
 Tensor Tensor::operator-(const Tensor& other) const {
-    if (impl->rows() == other.impl->rows() && impl->cols() == other.impl->cols()) {
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t i = 0; i < impl->data.size(); ++i) {
-            out.impl->data[i] = impl->data[i] - other.impl->data[i];
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
-                a->grad[i] += o_ptr->grad[i];
-                b->grad[i] -= o_ptr->grad[i];
-            }
-        };
-        return out;
-    } else if (impl->cols() == other.impl->cols() && other.impl->rows() == 1) {
-        // Broadcast across rows
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t r = 0; r < impl->rows(); ++r) {
-            for (size_t c = 0; c < impl->cols(); ++c) {
-                out.impl->data[r * impl->cols() + c] = impl->data[r * impl->cols() + c] - other.impl->data[c];
-            }
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t r = 0; r < o_ptr->rows(); ++r) {
-                for (size_t c = 0; c < o_ptr->cols(); ++c) {
-                    a->grad[r * o_ptr->cols() + c] += o_ptr->grad[r * o_ptr->cols() + c];
-                    b->grad[c] -= o_ptr->grad[r * o_ptr->cols() + c];
-                }
-            }
-        };
-        return out;
-    } else if (impl->rows() == other.impl->rows() && other.impl->cols() == 1) {
-        // Broadcast across columns
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t r = 0; r < impl->rows(); ++r) {
-            for (size_t c = 0; c < impl->cols(); ++c) {
-                out.impl->data[r * impl->cols() + c] = impl->data[r * impl->cols() + c] - other.impl->data[r];
-            }
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t r = 0; r < o_ptr->rows(); ++r) {
-                for (size_t c = 0; c < o_ptr->cols(); ++c) {
-                    a->grad[r * o_ptr->cols() + c] += o_ptr->grad[r * o_ptr->cols() + c];
-                    b->grad[r] -= o_ptr->grad[r * o_ptr->cols() + c];
-                }
-            }
-        };
-        return out;
-    } else if (other.impl->rows() == 1 && other.impl->cols() == 1) {
-        // Scalar broadcasting
-        Tensor out(impl->rows(), impl->cols());
-        for (size_t i = 0; i < impl->data.size(); ++i) {
-            out.impl->data[i] = impl->data[i] - other.impl->data[0];
-        }
-        auto a = impl; auto b = other.impl; auto o = out.impl;
-        o->parents = {a, b};
-        o->backward_op = [a, b, o_ptr = o.get()]() {
-            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
-                a->grad[i] += o_ptr->grad[i];
-                b->grad[0] -= o_ptr->grad[i];
-            }
-        };
-        return out;
-    }
-    
-    throw std::invalid_argument("Dimensions must match or be broadcastable for subtraction");
+    return applyElementwiseAddSub(impl, other.impl, -1.0);
 }
 
 Tensor Tensor::operator*(const Tensor& other) const {
@@ -295,6 +269,7 @@ void Tensor::print_grad(std::ostream& out) const {
             out << std::setw(8) << std::setprecision(4) << std::fixed << get_grad(r, c);
             if (c < impl->cols() - 1) out << ", ";
         }
+        out << " ]\n";
     }
     out << "]\n";
 }
@@ -308,12 +283,20 @@ Tensor DotProduct(const Tensor& a, const Tensor& b) {
         throw std::runtime_error("Matrix dimensions must agree for DotProduct");
     }
     
-    Tensor out(a.rows(), b.cols());
-    for (size_t i = 0; i < a.rows(); ++i) {
-        for (size_t k = 0; k < a.cols(); ++k) {
-            double a_val = a.impl->data[i * a.cols() + k];
-            for (size_t j = 0; j < b.cols(); ++j) {
-                out.impl->data[i * b.cols() + j] += a_val * b.impl->data[k * b.cols() + j];
+    const size_t M = a.rows();
+    const size_t K = a.cols();
+    const size_t N = b.cols();
+
+    Tensor out(M, N);
+    const double* a_data = a.impl->data.data();
+    const double* b_data = b.impl->data.data();
+    double* o_data = out.impl->data.data();
+
+    for (size_t i = 0; i < M; ++i) {
+        for (size_t k = 0; k < K; ++k) {
+            const double a_val = a_data[i * K + k];
+            for (size_t j = 0; j < N; ++j) {
+                o_data[i * N + j] += a_val * b_data[k * N + j];
             }
         }
     }
@@ -324,13 +307,26 @@ Tensor DotProduct(const Tensor& a, const Tensor& b) {
     
     o_impl->parents = {a_impl, b_impl};
     o_impl->backward_op = [a_impl, b_impl, o_ptr = o_impl.get()]() {
-        for (size_t i = 0; i < a_impl->rows(); ++i) {
-            for (size_t j = 0; j < b_impl->cols(); ++j) {
-                double g = o_ptr->grad[i * o_ptr->cols() + j];
-                for (size_t k = 0; k < a_impl->cols(); ++k) {
-                    a_impl->grad[i * a_impl->cols() + k] += g * b_impl->data[k * b_impl->cols() + j];
-                    b_impl->grad[k * b_impl->cols() + j] += a_impl->data[i * a_impl->cols() + k] * g;
+        const size_t rows_a = a_impl->rows();
+        const size_t cols_a = a_impl->cols();
+        const size_t cols_b = b_impl->cols();
+        const double* og = o_ptr->grad.data();
+        const double* ad = a_impl->data.data();
+        const double* bd = b_impl->data.data();
+        double* ag = a_impl->grad.data();
+        double* bg = b_impl->grad.data();
+
+        // i -> k -> j loop ensures sequential memory access across cols_b for both bd and bg
+        for (size_t i = 0; i < rows_a; ++i) {
+            for (size_t k = 0; k < cols_a; ++k) {
+                const double a_ik = ad[i * cols_a + k];
+                double acc_a = 0.0;
+                for (size_t j = 0; j < cols_b; ++j) {
+                    const double g_ij = og[i * cols_b + j];
+                    acc_a += g_ij * bd[k * cols_b + j];
+                    bg[k * cols_b + j] += a_ik * g_ij;
                 }
+                ag[i * cols_a + k] += acc_a;
             }
         }
     };
@@ -515,7 +511,7 @@ Tensor OneHot(const Tensor& labels, size_t num_classes) {
     Tensor out(N, num_classes);
     for (size_t i = 0; i < N; ++i) {
         int label = (int)labels.get(labels.rows() > labels.cols() ? i : 0, labels.cols() > labels.rows() ? i : 0);
-        if (label >= 0 && label < num_classes) {
+        if (label >= 0 && static_cast<size_t>(label) < num_classes) {
             out.set(i, label, 1.0);
         }
     }

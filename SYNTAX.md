@@ -74,7 +74,7 @@ let softmax_out = Softmax(logits)   // e^x_i / sum(e^x)
 ### Dataset Manipulation
 ```javascript
 // Load CSV into a 2D Tensor
-let data = LoadCSV("mnist_train.csv")
+let data = LoadCSV("data/mnist_train.csv")
 
 // Slicing: Slice(tensor, row_start, row_end, col_start, col_end)
 let labels = Slice(data, 0, 1000, 0, 1)
@@ -177,10 +177,10 @@ Print("Training completed!")
 Print(W1)
 
 // Save weights to binary disk format
-Save(W1, "W1.tnsrdata")
+Save(W1, "weights/W1.tnsrdata")
 
 // Load saved weights
-let restored_W1 = Load("W1.tnsrdata")
+let restored_W1 = Load("weights/W1.tnsrdata")
 ```
 
 ---

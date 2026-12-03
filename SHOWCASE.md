@@ -87,7 +87,7 @@ The model was evaluated on 30 held-out test samples that were never seen during 
 
 ---
 
-## 5. Complete TnsrLang Code (`demo_iris.tnsr`)
+## 5. Complete TnsrLang Code (`examples/demo_iris.tnsr`)
 
 ```javascript
 Print("==========================================")
@@ -95,7 +95,7 @@ Print("       TnsrLang Iris Classification        ")
 Print("==========================================")
 
 // 1. Ingest raw CSV data (150 rows: col 0 = label, cols 1-4 = measurements)
-let dataset = LoadCSV("iris.csv")
+let dataset = LoadCSV("data/iris.csv")
 Print("Dataset loaded: 150 samples, 4 features")
 
 // 2. Train/Test Split (80% Train = 120 samples, 20% Held-out Test = 30 samples)
@@ -160,8 +160,8 @@ Print("Ground Truth (One-Hot):")
 Print(Slice(Y_test, 0, 3, 0, 3))
 
 // 6. Save trained model weights to disk
-Save(W1, "iris_W1.tnsrdata")
-Save(W2, "iris_W2.tnsrdata")
+Save(W1, "weights/iris_W1.tnsrdata")
+Save(W2, "weights/iris_W2.tnsrdata")
 Print("Model weights successfully serialized to disk!")
 ```
 
@@ -176,7 +176,7 @@ To run the Iris classification benchmark locally:
 clang++ -std=c++17 -O3 src/*.cpp -o tnsrlang
 
 # Execute the benchmark
-./tnsrlang demo_iris.tnsr
+./tnsrlang examples/demo_iris.tnsr
 ```
 
 ---

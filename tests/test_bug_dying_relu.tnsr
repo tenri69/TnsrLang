@@ -3,7 +3,7 @@ Print(" TEST CASE 1: Dying ReLU & Neuron Starvation Bug ")
 Print("==================================================")
 
 // Ladda träningsdata
-let dataset = LoadCSV("iris.csv")
+let dataset = LoadCSV("data/iris.csv")
 let X = Slice(dataset, 0, 10, 1, 5)
 
 // Normala slumpmässiga vikter

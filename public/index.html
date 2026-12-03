@@ -252,8 +252,8 @@
             }
 
             const script = `Print("Loading weights...")
-let W1 = Load("W1.tnsrdata")
-let W2 = Load("W2.tnsrdata")
+let W1 = Load("weights/W1.tnsrdata")
+let W2 = Load("weights/W2.tnsrdata")
 Print("Preparing input tensor (1x784)...")
 let input = Matrix(1, 784, [${pixels.join(',')}])
 let scale = Vector([0.003921568])

@@ -7,6 +7,10 @@ __pycache__/
 *.so
 build/
 *.weights
+weights/iris_*.tnsrdata
+*.tnsrdata
+!weights/W1.tnsrdata
+!weights/W2.tnsrdata
 *.png
 training_output.txt
 
