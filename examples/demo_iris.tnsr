@@ -18,57 +18,56 @@ let X_test = Slice(dataset, 120, 150, 1, 5)
 let Y_train = OneHot(train_labels, 3)
 let Y_test = OneHot(test_labels, 3)
 
-// 3. Initiera ett 2-lagers neuralt nätverk:
+// 3. Initiera ett 2-lagers neuralt nätverk med bias:
 // Input (4) -> Hidden (16) -> Output (3 klasser)
 let W1 = RandomMatrix(4, 16)
+let b1 = RandomMatrix(1, 16)
 let W2 = RandomMatrix(16, 3)
-let lr = Vector([0.05])
+let b2 = RandomMatrix(1, 3)
+let lr = 0.01
 
-Print("Tränar modellen med AutoGrad och SGD (150 epoker)...")
+Print("Tränar modellen med AutoGrad och Adam (150 epoker)...")
 
 let epoch = 0
 while epoch < 150 {
-    let _ = ZeroGrad(W1)
-    let _ = ZeroGrad(W2)
-
     // Framåtpass
-    let hidden = ReLU(DotProduct(X_train, W1))
-    let logits = DotProduct(hidden, W2)
+    let hidden = ReLU(DotProduct(X_train, W1) + b1)
+    let logits = DotProduct(hidden, W2) + b2
     let loss = CrossEntropyLoss(logits, Y_train)
 
-    if epoch < 1 {
-        Print("Initial Träningsförlust (Loss):")
-        Print(loss)
+    if epoch == 0 {
+        Print("Initial Träningsförlust (Loss):", loss)
         Print("Inspekterar initial modellhälsa:")
-        let _ = Diagnose(W1)
+        Diagnose(W1, "Initial Weights W1")
     }
 
     // Bakåtpass: beräknar gradienter via kedjeregeln över grafen
     backward(loss)
 
-    // Uppdatera vikter med Stochastic Gradient Descent
-    W1 = SGD_Step(W1, lr)
-    W2 = SGD_Step(W2, lr)
+    // Uppdatera parametrar in-place med Adam (nollställer även gradienter)
+    W1 = Adam_Step(W1, lr)
+    b1 = Adam_Step(b1, lr)
+    W2 = Adam_Step(W2, lr)
+    b2 = Adam_Step(b2, lr)
 
     epoch = epoch + 1
 }
 
 // 4. Utvärdera på osett testdata (30 prover)
-let test_hidden = ReLU(DotProduct(X_test, W1))
-let test_logits = DotProduct(test_hidden, W2)
+let test_hidden = ReLU(DotProduct(X_test, W1) + b1)
+let test_logits = DotProduct(test_hidden, W2) + b2
 let test_loss = CrossEntropyLoss(test_logits, Y_test)
 
 Print("------------------------------------------")
 Print("Träning slutförd!")
-Print("Slutgiltig Testförlust på osett data (Loss):")
-Print(test_loss)
+Print("Slutgiltig Testförlust på osett data (Loss):", test_loss)
 
 // 5. Diagnostikrapport och hälsoverifiering
-Print("Diagnostikrapport för tränat dolt lager (test_hidden):")
-let _ = Diagnose(test_hidden)
-let _ = AssertHealthy(W1)
-let _ = AssertHealthy(W2)
-let _ = AssertHealthy(test_logits)
+Print("Diagnostikrapport för tränat dolt lager:")
+Diagnose(test_hidden, "Test Hidden Activations")
+AssertHealthy(W1, "W1")
+AssertHealthy(W2, "W2")
+AssertHealthy(test_logits, "Test Logits")
 Print("Hälsokontroll godkänd: Inga NaN/Inf, stabila aktiveringar!")
 
 // 6. Beräkna sannolikhetsfördelning (Softmax) för de första 3 testproverna
@@ -79,9 +78,8 @@ Print(Slice(test_probs, 0, 3, 0, 3))
 Print("Faktiska etiketter (One-Hot) för samma 3 blommor:")
 Print(Slice(Y_test, 0, 3, 0, 3))
 
-// 7. Spara vikterna till binärfil
+// 7. Spara vikterna till disk
 Save(W1, "weights/iris_W1.tnsrdata")
 Save(W2, "weights/iris_W2.tnsrdata")
 Print("Modellvikter sparade till disk (weights/iris_W1.tnsrdata, weights/iris_W2.tnsrdata)!")
 Print("==========================================")
-

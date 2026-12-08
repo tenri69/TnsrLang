@@ -86,7 +86,7 @@ Train a 2-layer neural network (784 -> 64 -> 10) on 1,000 handwritten digit samp
 ```
 
 ### 3. Fisher's Iris Flower Classification
-Train an MLP (4 -> 16 -> 3) on the canonical 150-sample Iris dataset to classify flower species with >95% accuracy (see [SHOWCASE.md](SHOWCASE.md)):
+Train an MLP (`4 -> 16 -> 3` with biases and `Adam_Step`) on the canonical 150-sample Iris dataset to classify flower species with **96.7% unseen accuracy** and `~0.06` test loss (see [SHOWCASE.md](SHOWCASE.md)):
 ```bash
 ./tnsrlang examples/demo_iris.tnsr
 ```
@@ -97,7 +97,7 @@ Train a 2-layer regression network (`3 -> 16 -> 1`) on multi-feature synthetic s
 ./tnsrlang examples/demo_regression.tnsr
 ```
 
-### 4. Neural Network Debugger
+### 5. Neural Network Debugger
 
 TnsrLang includes a native Neural Network Debugger designed to detect, isolate, and remedy "silent" machine learning bugs such as dying ReLUs, vanishing/exploding gradients, and `NaN`/`Inf` numerical contamination:
 
@@ -112,24 +112,23 @@ TnsrLang includes a native Neural Network Debugger designed to detect, isolate, 
 #### Real Diagnostic Output (Iris Classification Hidden Layer):
 ```text
 ============================================================
- [NN DEBUGGER REPORT] Tensor (30 x 16)
+ [NN DEBUGGER REPORT] Test Hidden Activations (30 x 16)
 ------------------------------------------------------------
-  Data Stats:  Min: 0.0000 | Max: 4.4560 | Mean: 0.7125 | Std: 1.0884
-  Zero/Negative Activations: 56.5%
-  Gradient:    Norm: 0.0000e+00 | Min: 0.0000e+00 | Max: 0.0000e+00
+  Data Stats:  Min: 0.0000 | Max: 8.3199 | Mean: 1.0286 | Std: 2.0445
+  Zero/Negative Activations: 69.2%  [WARNING: Potential Dying Neurons]
   Status:      [OK: Tensor is numerically healthy]
 ============================================================
 Hälsokontroll godkänd: Inga NaN/Inf, stabila aktiveringar!
 ```
 
 #### Debugger Primitives in TnsrLang:
-* `Diagnose(tensor)`: Prints detailed diagnostic card with min/max/mean/std, zero/negative activation ratio, and gradient $L_2$-norm.
-* `AssertHealthy(tensor)`: Stops execution immediately if any `NaN` or `Inf` values contaminate weights or activations.
+* `Diagnose(tensor, [label])`: Prints detailed diagnostic card with min/max/mean/std, zero/negative activation ratio, and gradient $L_2$-norm.
+* `AssertHealthy(tensor, [label])`: Stops execution immediately if any `NaN` or `Inf` values contaminate weights or activations.
 * `GradNorm(tensor)`: Computes the $L_2$-norm ($\|\nabla W\|_2$) of gradients for monitoring.
 * `DeadRatio(tensor)`: Computes the ratio ($0.0$ to $1.0$) of inactive activations to prevent dying ReLU collapse.
 * `ClipGradNorm(tensor, max_norm)`: Rescales gradients in-place when their norm exceeds `max_norm`, protecting deep models from exploding.
 
-### 5. Interactive Web Playground & MNIST Canvas
+### 6. Interactive Web Playground & MNIST Canvas
 Launch the built-in HTTP server:
 ```bash
 ./tnsrlang --server
