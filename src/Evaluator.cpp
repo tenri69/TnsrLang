@@ -19,6 +19,8 @@
 #include "Evaluator.h"
 #include <stdexcept>
 #include <iostream>
+#include <cmath>
+#include <limits>
 
 namespace tnsr {
 
@@ -101,6 +103,30 @@ Evaluator::Evaluator(std::ostream& out) : out(out), environment(&globalEnv), las
         return RandomMatrix((size_t)args[0].get(0, 0), (size_t)args[1].get(0, 0));
     });
 
+    globalEnv.defineNative("RandUniform", [](const std::vector<Tensor>& args) {
+        if (args.size() != 2) throw std::runtime_error("RandUniform expects 2 arguments (rows, cols)");
+        return RandUniform((size_t)args[0].get(0, 0), (size_t)args[1].get(0, 0));
+    });
+
+    globalEnv.defineNative("Concat", [](const std::vector<Tensor>& args) {
+        if (args.size() < 2) throw std::runtime_error("Concat expects at least 2 tensor arguments");
+        return Concat(args, 1);
+    });
+
+    globalEnv.defineNative("ConcatRows", [](const std::vector<Tensor>& args) {
+        if (args.size() < 2) throw std::runtime_error("ConcatRows expects at least 2 tensor arguments");
+        return Concat(args, 0);
+    });
+
+    globalEnv.defineNative("Adam_Step", [](const std::vector<Tensor>& args) {
+        if (args.size() < 2) throw std::runtime_error("Adam_Step expects at least 2 arguments: (weights, learning_rate)");
+        double lr = args[1].get(0, 0);
+        double beta1 = args.size() >= 3 ? args[2].get(0, 0) : 0.9;
+        double beta2 = args.size() >= 4 ? args[3].get(0, 0) : 0.999;
+        double eps = args.size() >= 5 ? args[4].get(0, 0) : 1e-8;
+        return AdamStep(args[0], lr, beta1, beta2, eps);
+    });
+
     globalEnv.defineNative("ZeroGrad", [](const std::vector<Tensor>& args) {
         if (args.size() != 1) throw std::runtime_error("ZeroGrad expects 1 argument");
         Tensor w = args[0];
@@ -113,13 +139,21 @@ Evaluator::Evaluator(std::ostream& out) : out(out), environment(&globalEnv), las
     // --- Neural Network Debugger Primitives ---
     globalEnv.defineNative("Diagnose", [this](const std::vector<Tensor>& args) {
         if (args.empty()) throw std::runtime_error("Diagnose expects at least 1 tensor argument");
-        PrintHealthReport(args[0], "Tensor", this->out);
+        std::string label = "Tensor";
+        if (args.size() >= 2 && args[1].impl && args[1].impl->is_string) {
+            label = args[1].impl->label;
+        }
+        PrintHealthReport(args[0], label, this->out);
         return args[0];
     });
 
     globalEnv.defineNative("AssertHealthy", [](const std::vector<Tensor>& args) {
         if (args.empty()) throw std::runtime_error("AssertHealthy expects at least 1 tensor argument");
-        AssertHealthy(args[0], "Tensor");
+        std::string label = "Tensor";
+        if (args.size() >= 2 && args[1].impl && args[1].impl->is_string) {
+            label = args[1].impl->label;
+        }
+        AssertHealthy(args[0], label);
         return args[0];
     });
 
@@ -187,6 +221,10 @@ void Evaluator::visit(NumberExpr& expr) {
     lastValue = Tensor(1, 1, {expr.value});
 }
 
+void Evaluator::visit(StringExpr& expr) {
+    lastValue = Tensor::FromString(expr.value);
+}
+
 void Evaluator::visit(VariableExpr& expr) {
     lastValue = environment->get(expr.name);
 }
@@ -208,6 +246,17 @@ void Evaluator::visit(LoadExpr& expr) {
     lastValue = LoadTensor(expr.filename);
 }
 
+void Evaluator::visit(UnaryExpr& expr) {
+    Tensor right = evaluate(*expr.right);
+    if (expr.op == TokenType::MINUS) {
+        lastValue = right * (-1.0);
+    } else if (expr.op == TokenType::BANG) {
+        lastValue = Tensor(1, 1, {right.get(0, 0) == 0.0 ? 1.0 : 0.0});
+    } else {
+        throw std::runtime_error("Unsupported unary operation");
+    }
+}
+
 void Evaluator::visit(BinaryExpr& expr) {
     Tensor left = evaluate(*expr.left);
     Tensor right = evaluate(*expr.right);
@@ -224,10 +273,47 @@ void Evaluator::visit(BinaryExpr& expr) {
         } else {
             lastValue = left * right; // Element-wise multiplication
         }
+    } else if (expr.op == TokenType::SLASH) {
+        lastValue = left / right;
+    } else if (expr.op == TokenType::PERCENT) {
+        if (right.impl->rows() == 1 && right.impl->cols() == 1) {
+            double denom = right.get(0, 0);
+            Tensor res(left.rows(), left.cols());
+            for (size_t i = 0; i < left.impl->data.size(); ++i) {
+                res.impl->data[i] = std::fmod(left.impl->data[i], denom);
+            }
+            lastValue = res;
+        } else if (left.rows() == right.rows() && left.cols() == right.cols()) {
+            Tensor res(left.rows(), left.cols());
+            for (size_t i = 0; i < left.impl->data.size(); ++i) {
+                res.impl->data[i] = std::fmod(left.impl->data[i], right.impl->data[i]);
+            }
+            lastValue = res;
+        } else {
+            throw std::runtime_error("Dimensions must match or right operand must be scalar for '%'");
+        }
     } else if (expr.op == TokenType::LESS) {
         lastValue = Tensor(1, 1, {left.get(0, 0) < right.get(0, 0) ? 1.0 : 0.0});
+    } else if (expr.op == TokenType::LESS_EQUAL) {
+        lastValue = Tensor(1, 1, {left.get(0, 0) <= right.get(0, 0) ? 1.0 : 0.0});
     } else if (expr.op == TokenType::GREATER) {
         lastValue = Tensor(1, 1, {left.get(0, 0) > right.get(0, 0) ? 1.0 : 0.0});
+    } else if (expr.op == TokenType::GREATER_EQUAL) {
+        lastValue = Tensor(1, 1, {left.get(0, 0) >= right.get(0, 0) ? 1.0 : 0.0});
+    } else if (expr.op == TokenType::EQUAL_EQUAL) {
+        if (left.impl->is_string && right.impl->is_string) {
+            lastValue = Tensor(1, 1, {left.impl->label == right.impl->label ? 1.0 : 0.0});
+        } else {
+            bool eq = std::abs(left.get(0, 0) - right.get(0, 0)) <= 1e-12;
+            lastValue = Tensor(1, 1, {eq ? 1.0 : 0.0});
+        }
+    } else if (expr.op == TokenType::BANG_EQUAL) {
+        if (left.impl->is_string && right.impl->is_string) {
+            lastValue = Tensor(1, 1, {left.impl->label != right.impl->label ? 1.0 : 0.0});
+        } else {
+            bool neq = std::abs(left.get(0, 0) - right.get(0, 0)) > 1e-12;
+            lastValue = Tensor(1, 1, {neq ? 1.0 : 0.0});
+        }
     } else {
         throw std::runtime_error("Unsupported binary operation");
     }
@@ -287,9 +373,13 @@ void Evaluator::visit(IndexExpr& expr) {
     lastValue = obj.get_row((size_t)index.get(0,0));
 }
 
+void Evaluator::visit(ExprStmt& stmt) {
+    evaluate(*stmt.expr);
+}
+
 void Evaluator::visit(LetStmt& stmt) {
     Tensor value = evaluate(*stmt.initializer);
-    if (debugNN && value.impl) {
+    if (debugNN && value.impl && !value.impl->is_string) {
         TensorHealthReport rep = CheckHealth(value);
         if (!rep.is_healthy()) {
             out << "[NN DEBUGGER ALERT] Variable '" << stmt.name << "' was initialized with NaN/Inf values!\n";
@@ -300,22 +390,44 @@ void Evaluator::visit(LetStmt& stmt) {
 
 void Evaluator::visit(AssignStmt& stmt) {
     Tensor value = evaluate(*stmt.value);
-    if (debugNN && value.impl) {
+    if (debugNN && value.impl && !value.impl->is_string) {
         TensorHealthReport rep = CheckHealth(value);
         if (!rep.is_healthy()) {
             out << "[NN DEBUGGER ALERT] Variable '" << stmt.name << "' was assigned NaN/Inf values!\n";
         }
     }
-    environment->define(stmt.name, value);
+    environment->assign(stmt.name, value);
 }
 
 void Evaluator::visit(PrintStmt& stmt) {
-    if (stmt.isString) {
-        out << stmt.stringLiteral << "\n";
-    } else {
-        Tensor val = evaluate(*stmt.expr);
-        val.print(out);
+    if (stmt.args.empty()) {
+        out << "\n";
+        return;
     }
+    if (stmt.args.size() == 1) {
+        Tensor val = evaluate(*stmt.args[0]);
+        if (val.impl && val.impl->is_string) {
+            out << val.impl->label << "\n";
+        } else {
+            val.print(out);
+        }
+        return;
+    }
+    for (size_t i = 0; i < stmt.args.size(); ++i) {
+        if (i > 0) out << " ";
+        Tensor val = evaluate(*stmt.args[i]);
+        if (!val.impl) {
+            out << "[null]";
+        } else if (val.impl->is_string) {
+            out << val.impl->label;
+        } else if (val.rows() == 1 && val.cols() == 1) {
+            out << std::fixed << std::setprecision(4) << val.get(0, 0) << std::defaultfloat;
+        } else {
+            out << "\n";
+            val.print(out);
+        }
+    }
+    out << "\n";
 }
 
 void Evaluator::visit(ForStmt& stmt) {

@@ -161,6 +161,75 @@ Tensor applyElementwiseAddSub(const std::shared_ptr<TensorImpl>& a, const std::s
         return out;
     }
 
+    if (a_rows == 1 && a_cols == 1) {
+        Tensor out(b_rows, b_cols);
+        const double scalar = a->data[0];
+        for (size_t i = 0; i < b->data.size(); ++i) {
+            out.impl->data[i] = scalar + sign * b->data[i];
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            double sum_g = 0.0;
+            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
+                double g = o_ptr->grad[i];
+                sum_g += g;
+                b->grad[i] += sign * g;
+            }
+            a->grad[0] += sum_g;
+        };
+        return out;
+    }
+
+    if (b_cols == a_cols && a_rows == 1) {
+        Tensor out(b_rows, b_cols);
+        for (size_t r = 0; r < b_rows; ++r) {
+            for (size_t c = 0; c < b_cols; ++c) {
+                out.impl->data[r * b_cols + c] = a->data[c] + sign * b->data[r * b_cols + c];
+            }
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            const size_t rows = o_ptr->rows();
+            const size_t cols = o_ptr->cols();
+            for (size_t r = 0; r < rows; ++r) {
+                for (size_t c = 0; c < cols; ++c) {
+                    double g = o_ptr->grad[r * cols + c];
+                    a->grad[c] += g;
+                    b->grad[r * cols + c] += sign * g;
+                }
+            }
+        };
+        return out;
+    }
+
+    if (b_rows == a_rows && a_cols == 1) {
+        Tensor out(b_rows, b_cols);
+        for (size_t r = 0; r < b_rows; ++r) {
+            double a_val = a->data[r];
+            for (size_t c = 0; c < b_cols; ++c) {
+                out.impl->data[r * b_cols + c] = a_val + sign * b->data[r * b_cols + c];
+            }
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get(), sign]() {
+            const size_t rows = o_ptr->rows();
+            const size_t cols = o_ptr->cols();
+            for (size_t r = 0; r < rows; ++r) {
+                double sum_g = 0.0;
+                for (size_t c = 0; c < cols; ++c) {
+                    double g = o_ptr->grad[r * cols + c];
+                    sum_g += g;
+                    b->grad[r * cols + c] += sign * g;
+                }
+                a->grad[r] += sum_g;
+            }
+        };
+        return out;
+    }
+
     throw std::invalid_argument(
         sign > 0.0
             ? "Dimensions must match or be broadcastable for addition"
@@ -214,6 +283,76 @@ Tensor Tensor::operator*(double scalar) const {
     o->backward_op = [a, o_ptr = o.get(), scalar]() {
         for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
             a->grad[i] += scalar * o_ptr->grad[i];
+        }
+    };
+    return out;
+}
+
+Tensor Tensor::operator/(const Tensor& other) const {
+    auto a = impl;
+    auto b = other.impl;
+
+    if (b->rows() == 1 && b->cols() == 1) {
+        Tensor out(a->rows(), a->cols());
+        const double s = b->data[0];
+        for (size_t i = 0; i < a->data.size(); ++i) {
+            out.impl->data[i] = a->data[i] / s;
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get()]() {
+            const double s_val = b->data[0];
+            const double inv_s = 1.0 / s_val;
+            const double inv_s2 = 1.0 / (s_val * s_val);
+            double sum_b = 0.0;
+            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
+                double g = o_ptr->grad[i];
+                a->grad[i] += g * inv_s;
+                sum_b -= g * a->data[i] * inv_s2;
+            }
+            b->grad[0] += sum_b;
+        };
+        return out;
+    }
+
+    if (a->rows() == 1 && a->cols() == 1) {
+        Tensor out(b->rows(), b->cols());
+        const double s = a->data[0];
+        for (size_t i = 0; i < b->data.size(); ++i) {
+            out.impl->data[i] = s / b->data[i];
+        }
+        auto o = out.impl;
+        o->parents = {a, b};
+        o->backward_op = [a, b, o_ptr = o.get()]() {
+            const double s_val = a->data[0];
+            double sum_a = 0.0;
+            for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
+                double g = o_ptr->grad[i];
+                double bv = b->data[i];
+                sum_a += g / bv;
+                b->grad[i] -= g * s_val / (bv * bv);
+            }
+            a->grad[0] += sum_a;
+        };
+        return out;
+    }
+
+    if (a->rows() != b->rows() || a->cols() != b->cols()) {
+        throw std::invalid_argument("Dimensions must match or be scalar for division");
+    }
+
+    Tensor out(a->rows(), a->cols());
+    for (size_t i = 0; i < a->data.size(); ++i) {
+        out.impl->data[i] = a->data[i] / b->data[i];
+    }
+    auto o = out.impl;
+    o->parents = {a, b};
+    o->backward_op = [a, b, o_ptr = o.get()]() {
+        for (size_t i = 0; i < o_ptr->grad.size(); ++i) {
+            double g = o_ptr->grad[i];
+            double bv = b->data[i];
+            a->grad[i] += g / bv;
+            b->grad[i] -= g * a->data[i] / (bv * bv);
         }
     };
     return out;
@@ -503,7 +642,113 @@ Tensor Slice(const Tensor& a, size_t row_start, size_t row_end, size_t col_start
             out.set(r, c, a.get(row_start + r, col_start + c));
         }
     }
+
+    auto a_impl = a.impl;
+    auto o_impl = out.impl;
+    o_impl->parents = {a_impl};
+    o_impl->backward_op = [a_impl, o_ptr = o_impl.get(), row_start, col_start, new_rows, new_cols]() {
+        const size_t a_cols = a_impl->cols();
+        for (size_t r = 0; r < new_rows; ++r) {
+            for (size_t c = 0; c < new_cols; ++c) {
+                a_impl->grad[(row_start + r) * a_cols + (col_start + c)] += o_ptr->grad[r * new_cols + c];
+            }
+        }
+    };
     return out;
+}
+
+Tensor Concat(const std::vector<Tensor>& tensors, size_t axis) {
+    if (tensors.size() < 2) {
+        throw std::runtime_error("Concat expects at least 2 tensors");
+    }
+
+    if (axis == 1) {
+        const size_t rows = tensors[0].rows();
+        size_t total_cols = 0;
+        std::vector<std::shared_ptr<TensorImpl>> parents_vec;
+        parents_vec.reserve(tensors.size());
+
+        for (const auto& t : tensors) {
+            if (t.rows() != rows) {
+                throw std::runtime_error("All tensors in column Concat (axis=1) must have the same number of rows");
+            }
+            total_cols += t.cols();
+            parents_vec.push_back(t.impl);
+        }
+
+        Tensor out(rows, total_cols);
+        size_t col_offset = 0;
+        for (const auto& t : tensors) {
+            const size_t t_cols = t.cols();
+            for (size_t r = 0; r < rows; ++r) {
+                for (size_t c = 0; c < t_cols; ++c) {
+                    out.impl->data[r * total_cols + col_offset + c] = t.impl->data[r * t_cols + c];
+                }
+            }
+            col_offset += t_cols;
+        }
+
+        auto o_impl = out.impl;
+        o_impl->parents = parents_vec;
+        o_impl->backward_op = [parents_vec, o_ptr = o_impl.get(), rows, total_cols]() {
+            size_t c_off = 0;
+            for (const auto& p : parents_vec) {
+                const size_t p_cols = p->cols();
+                for (size_t r = 0; r < rows; ++r) {
+                    for (size_t c = 0; c < p_cols; ++c) {
+                        p->grad[r * p_cols + c] += o_ptr->grad[r * total_cols + c_off + c];
+                    }
+                }
+                c_off += p_cols;
+            }
+        };
+        return out;
+    }
+
+    if (axis == 0) {
+        const size_t cols = tensors[0].cols();
+        size_t total_rows = 0;
+        std::vector<std::shared_ptr<TensorImpl>> parents_vec;
+        parents_vec.reserve(tensors.size());
+
+        for (const auto& t : tensors) {
+            if (t.cols() != cols) {
+                throw std::runtime_error("All tensors in row ConcatRows (axis=0) must have the same number of columns");
+            }
+            total_rows += t.rows();
+            parents_vec.push_back(t.impl);
+        }
+
+        Tensor out(total_rows, cols);
+        size_t row_offset = 0;
+        for (const auto& t : tensors) {
+            const size_t t_rows = t.rows();
+            for (size_t r = 0; r < t_rows; ++r) {
+                for (size_t c = 0; c < cols; ++c) {
+                    out.impl->data[(row_offset + r) * cols + c] = t.impl->data[r * cols + c];
+                }
+            }
+            row_offset += t_rows;
+        }
+
+        auto o_impl = out.impl;
+        o_impl->parents = parents_vec;
+        o_impl->backward_op = [parents_vec, o_ptr = o_impl.get(), cols]() {
+            size_t r_off = 0;
+            for (const auto& p : parents_vec) {
+                const size_t p_rows = p->rows();
+                for (size_t r = 0; r < p_rows; ++r) {
+                    for (size_t c = 0; c < cols; ++c) {
+                        p->grad[r * cols + c] += o_ptr->grad[(r_off + r) * cols + c];
+                    }
+                }
+                r_off += p_rows;
+            }
+        };
+        return out;
+    }
+
+    throw std::runtime_error("Concat axis must be 0 (rows) or 1 (columns)");
 }
 
 Tensor OneHot(const Tensor& labels, size_t num_classes) {
@@ -581,6 +826,51 @@ Tensor RandomMatrix(size_t rows, size_t cols) {
         vals[i] = d(gen);
     }
     return Tensor(rows, cols, vals);
+}
+
+Tensor RandUniform(size_t rows, size_t cols) {
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_real_distribution<double> d(0.0, 1.0);
+
+    std::vector<double> vals(rows * cols);
+    for (size_t i = 0; i < vals.size(); ++i) {
+        vals[i] = d(gen);
+    }
+    return Tensor(rows, cols, vals);
+}
+
+Tensor AdamStep(Tensor w, double lr, double beta1, double beta2, double eps) {
+    if (!w.impl) return w;
+    const size_t n = w.impl->data.size();
+    if (!w.impl->grad.empty()) {
+        if (w.impl->adam_m.size() != n) {
+            w.impl->adam_m.assign(n, 0.0);
+            w.impl->adam_v.assign(n, 0.0);
+            w.impl->adam_t = 0;
+        }
+        w.impl->adam_t++;
+        const double bc1 = 1.0 - std::pow(beta1, static_cast<double>(w.impl->adam_t));
+        const double bc2 = 1.0 - std::pow(beta2, static_cast<double>(w.impl->adam_t));
+
+        double* data = w.impl->data.data();
+        double* grad = w.impl->grad.data();
+        double* m = w.impl->adam_m.data();
+        double* v = w.impl->adam_v.data();
+
+        for (size_t i = 0; i < n; ++i) {
+            const double g = grad[i];
+            m[i] = beta1 * m[i] + (1.0 - beta1) * g;
+            v[i] = beta2 * v[i] + (1.0 - beta2) * (g * g);
+            const double m_hat = m[i] / bc1;
+            const double v_hat = v[i] / bc2;
+            data[i] -= lr * m_hat / (std::sqrt(v_hat) + eps);
+            grad[i] = 0.0;
+        }
+    }
+    w.impl->parents.clear();
+    w.impl->backward_op = nullptr;
+    return w;
 }
 
 // --- Neural Network Debugger Primitives Implementation ---

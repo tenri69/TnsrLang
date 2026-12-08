@@ -7,8 +7,9 @@ cd "$ROOT_DIR"
 echo "=== 1. Compiling TnsrLang (-Wall -Wextra -Wpedantic) ==="
 clang++ -std=c++17 -O3 -Wall -Wextra -Wpedantic src/*.cpp -o tnsrlang
 
-echo "=== 2. Running Core & NN Debugger Tests ==="
+echo "=== 2. Running Core, v1.2 Language & NN Debugger Tests ==="
 ./tnsrlang tests/test.tnsr
+./tnsrlang tests/test_v12_features.tnsr
 ./tnsrlang tests/test_bug_dying_relu.tnsr
 ./tnsrlang --debug-nn tests/test_bug_exploding_nan.tnsr
 ./tnsrlang --debug-nn tests/test_bug_vanishing.tnsr
@@ -28,6 +29,7 @@ echo "PASS: AssertHealthy intercepted NaN corruption and exited safely."
 echo "=== 4. Running Examples ==="
 ./tnsrlang examples/demo_xor.tnsr
 ./tnsrlang --debug-nn examples/demo_iris.tnsr
+./tnsrlang examples/demo_regression.tnsr
 ./tnsrlang examples/demo_debugger.tnsr
 ./tnsrlang examples/demo_mnist.tnsr
 

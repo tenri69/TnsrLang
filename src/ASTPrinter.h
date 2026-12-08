@@ -35,6 +35,7 @@ public:
 
     // ASTVisitor interface
     void visit(NumberExpr& expr) override;
+    void visit(StringExpr& expr) override;
     void visit(VariableExpr& expr) override;
     void visit(VectorExpr& expr) override;
     void visit(MatrixExpr& expr) override;
@@ -43,7 +44,9 @@ public:
     void visit(LoadCSVExpr& expr) override;
     void visit(PropertyGetExpr& expr) override;
     void visit(IndexExpr& expr) override;
+    void visit(UnaryExpr& expr) override;
     void visit(BinaryExpr& expr) override;
+    void visit(ExprStmt& stmt) override;
     void visit(LetStmt& stmt) override;
     void visit(AssignStmt& stmt) override;
     void visit(PrintStmt& stmt) override;

@@ -51,7 +51,7 @@ bool Parser::match(TokenType type) {
 
 Token Parser::consume(TokenType type, const std::string& message) {
     if (check(type)) return advance();
-    throw std::runtime_error(message + " found: " + peek().text);
+    throw std::runtime_error("Line " + std::to_string(peek().line) + ": " + message + " found: " + peek().text);
 }
 
 // Entry point for parsing. Parses statements until EOF is reached.
@@ -84,13 +84,13 @@ std::unique_ptr<Stmt> Parser::parseStatement() {
     if (match(TokenType::SAVE)) return parseSaveStmt();
     if (match(TokenType::BACKWARD)) return parseBackwardStmt();
     if (check(TokenType::IDENTIFIER)) {
-        // Need to differentiate between assignment `a = 1` and expression statement (if supported)
-        // Since we only support specific statements, let's assume an identifier starting a line is an assignment
-        return parseAssignStmt();
+        if (current + 1 < tokens.size() && tokens[current + 1].type == TokenType::EQUALS) {
+            return parseAssignStmt();
+        }
+        return std::make_unique<ExprStmt>(parseExpression());
     }
     
-    // As a fallback, we might have an expression statement (not fully supported by original parser unless it was LET, but let's allow it maybe? No, let's stick to explicitly handled stmts)
-    throw std::runtime_error("Unknown statement starting with: " + peek().text);
+    throw std::runtime_error("Line " + std::to_string(peek().line) + ": Unknown statement starting with: " + peek().text);
 }
 
 std::unique_ptr<IfStmt> Parser::parseIfStmt() {
@@ -146,11 +146,15 @@ std::unique_ptr<BackwardStmt> Parser::parseBackwardStmt() {
 std::unique_ptr<ForStmt> Parser::parseForStmt() {
     Token loopVar = consume(TokenType::IDENTIFIER, "Expect loop variable name.");
     consume(TokenType::EQUALS, "Expect '=' after loop variable.");
+    bool negStart = match(TokenType::MINUS);
     Token startVal = consume(TokenType::NUMBER, "Expect start number.");
     consume(TokenType::TO, "Expect 'to' after start number.");
+    bool negEnd = match(TokenType::MINUS);
     Token endVal = consume(TokenType::NUMBER, "Expect end number.");
     std::vector<std::unique_ptr<Stmt>> body = parseBlock();
-    return std::make_unique<ForStmt>(loopVar.text, (int)startVal.numberValue, (int)endVal.numberValue, std::move(body));
+    int s = (int)startVal.numberValue * (negStart ? -1 : 1);
+    int e = (int)endVal.numberValue * (negEnd ? -1 : 1);
+    return std::make_unique<ForStmt>(loopVar.text, s, e, std::move(body));
 }
 
 std::unique_ptr<WhileStmt> Parser::parseWhileStmt() {
@@ -175,27 +179,37 @@ std::unique_ptr<AssignStmt> Parser::parseAssignStmt() {
 
 std::unique_ptr<PrintStmt> Parser::parsePrintStmt() {
     consume(TokenType::LPAREN, "Expect '(' after 'Print'.");
-    if (match(TokenType::STRING)) {
-        std::string str = previous().text;
-        consume(TokenType::RPAREN, "Expect ')' after print arguments.");
-        return std::make_unique<PrintStmt>(str);
+    std::vector<std::unique_ptr<Expr>> args;
+    if (!check(TokenType::RPAREN)) {
+        do {
+            args.push_back(parseExpression());
+        } while (match(TokenType::COMMA));
     }
-    std::unique_ptr<Expr> expr = parseExpression();
     consume(TokenType::RPAREN, "Expect ')' after print arguments.");
-    return std::make_unique<PrintStmt>(std::move(expr));
+    return std::make_unique<PrintStmt>(std::move(args));
 }
 
 // --- Expression Parsing (Order of Operations) ---
-// Expressions are parsed strictly in order of precedence:
-// Comparison -> Addition/Subtraction -> Multiplication -> Function Calls -> Primitives
+// Precedence: Equality -> Comparison -> Term (+, -) -> Factor (*, /, %) -> Unary (-, !) -> Call -> Primary
 
 std::unique_ptr<Expr> Parser::parseExpression() {
-    return parseComparison();
+    return parseEquality();
+}
+
+std::unique_ptr<Expr> Parser::parseEquality() {
+    std::unique_ptr<Expr> expr = parseComparison();
+    while (match(TokenType::EQUAL_EQUAL) || match(TokenType::BANG_EQUAL)) {
+        TokenType op = previous().type;
+        std::unique_ptr<Expr> right = parseComparison();
+        expr = std::make_unique<BinaryExpr>(std::move(expr), op, std::move(right));
+    }
+    return expr;
 }
 
 std::unique_ptr<Expr> Parser::parseComparison() {
     std::unique_ptr<Expr> expr = parseTerm();
-    while (match(TokenType::LESS) || match(TokenType::GREATER)) {
+    while (match(TokenType::LESS) || match(TokenType::LESS_EQUAL) ||
+           match(TokenType::GREATER) || match(TokenType::GREATER_EQUAL)) {
         TokenType op = previous().type;
         std::unique_ptr<Expr> right = parseTerm();
         expr = std::make_unique<BinaryExpr>(std::move(expr), op, std::move(right));
@@ -214,13 +228,22 @@ std::unique_ptr<Expr> Parser::parseTerm() {
 }
 
 std::unique_ptr<Expr> Parser::parseFactor() {
-    std::unique_ptr<Expr> expr = parseCall();
-    while (match(TokenType::STAR)) {
+    std::unique_ptr<Expr> expr = parseUnary();
+    while (match(TokenType::STAR) || match(TokenType::SLASH) || match(TokenType::PERCENT)) {
         TokenType op = previous().type;
-        std::unique_ptr<Expr> right = parseCall();
+        std::unique_ptr<Expr> right = parseUnary();
         expr = std::make_unique<BinaryExpr>(std::move(expr), op, std::move(right));
     }
     return expr;
+}
+
+std::unique_ptr<Expr> Parser::parseUnary() {
+    if (match(TokenType::MINUS) || match(TokenType::BANG)) {
+        TokenType op = previous().type;
+        std::unique_ptr<Expr> right = parseUnary();
+        return std::make_unique<UnaryExpr>(op, std::move(right));
+    }
+    return parseCall();
 }
 
 std::unique_ptr<Expr> Parser::parseCall() {
@@ -259,6 +282,7 @@ std::unique_ptr<Expr> Parser::parseCall() {
 
 std::unique_ptr<Expr> Parser::parsePrimary() {
     if (match(TokenType::NUMBER)) return std::make_unique<NumberExpr>(previous().numberValue);
+    if (match(TokenType::STRING)) return std::make_unique<StringExpr>(previous().text);
     if (match(TokenType::VECTOR)) return parseVectorExpr();
     if (match(TokenType::MATRIX)) return parseMatrixExpr();
     if (match(TokenType::LOAD)) return parseLoadExpr();
@@ -270,7 +294,7 @@ std::unique_ptr<Expr> Parser::parsePrimary() {
         return expr;
     }
     
-    throw std::runtime_error("Unknown expression starting with: " + peek().text);
+    throw std::runtime_error("Line " + std::to_string(peek().line) + ": Unknown expression starting with: " + peek().text);
 }
 
 std::vector<double> Parser::parseNumberArray() {
@@ -278,8 +302,9 @@ std::vector<double> Parser::parseNumberArray() {
     std::vector<double> values;
     if (!check(TokenType::RBRACKET)) {
         do {
+            bool neg = match(TokenType::MINUS);
             Token num = consume(TokenType::NUMBER, "Expect number in array.");
-            values.push_back(num.numberValue);
+            values.push_back(neg ? -num.numberValue : num.numberValue);
         } while (match(TokenType::COMMA));
     }
     consume(TokenType::RBRACKET, "Expect ']' to end array.");

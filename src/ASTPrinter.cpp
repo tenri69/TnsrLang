@@ -66,6 +66,10 @@ void ASTPrinter::visit(NumberExpr& expr) {
     currentId = pushNode("Number: " + std::to_string(expr.value));
 }
 
+void ASTPrinter::visit(StringExpr& expr) {
+    currentId = pushNode("String: \\\"" + expr.value + "\\\"");
+}
+
 void ASTPrinter::visit(VariableExpr& expr) {
     currentId = pushNode("Variable: " + expr.name);
 }
@@ -100,8 +104,30 @@ void ASTPrinter::visit(LoadExpr& expr) {
     currentId = pushNode("Load: " + expr.filename);
 }
 
+void ASTPrinter::visit(UnaryExpr& expr) {
+    std::string opStr = (expr.op == TokenType::MINUS) ? "-" : "!";
+    int id = pushNode("Unary: " + opStr);
+    expr.right->accept(*this);
+    link(id, currentId);
+    currentId = id;
+}
+
 void ASTPrinter::visit(BinaryExpr& expr) {
-    std::string opStr = (expr.op == TokenType::PLUS) ? "+" : ((expr.op == TokenType::MINUS) ? "-" : "*");
+    std::string opStr;
+    switch (expr.op) {
+        case TokenType::PLUS: opStr = "+"; break;
+        case TokenType::MINUS: opStr = "-"; break;
+        case TokenType::STAR: opStr = "*"; break;
+        case TokenType::SLASH: opStr = "/"; break;
+        case TokenType::PERCENT: opStr = "%"; break;
+        case TokenType::EQUAL_EQUAL: opStr = "=="; break;
+        case TokenType::BANG_EQUAL: opStr = "!="; break;
+        case TokenType::LESS: opStr = "<"; break;
+        case TokenType::LESS_EQUAL: opStr = "<="; break;
+        case TokenType::GREATER: opStr = ">"; break;
+        case TokenType::GREATER_EQUAL: opStr = ">="; break;
+        default: opStr = "?"; break;
+    }
     int id = pushNode("Binary: " + opStr);
     
     expr.left->accept(*this);
@@ -110,6 +136,13 @@ void ASTPrinter::visit(BinaryExpr& expr) {
     expr.right->accept(*this);
     link(id, currentId);
     
+    currentId = id;
+}
+
+void ASTPrinter::visit(ExprStmt& stmt) {
+    int id = pushNode("ExprStmt");
+    stmt.expr->accept(*this);
+    link(id, currentId);
     currentId = id;
 }
 
@@ -133,15 +166,10 @@ void ASTPrinter::visit(AssignStmt& stmt) {
 
 void ASTPrinter::visit(PrintStmt& stmt) {
     int id = pushNode("Print");
-    
-    if (stmt.isString) {
-        int strId = pushNode("String: \\\"" + stmt.stringLiteral + "\\\"");
-        link(id, strId);
-    } else {
-        stmt.expr->accept(*this);
+    for (const auto& arg : stmt.args) {
+        arg->accept(*this);
         link(id, currentId);
     }
-    
     currentId = id;
 }
 

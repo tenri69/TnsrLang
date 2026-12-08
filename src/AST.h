@@ -48,6 +48,13 @@ public:
     void accept(ASTVisitor& visitor) override;
 };
 
+class StringExpr : public Expr {
+public:
+    std::string value;
+    StringExpr(const std::string& val) : value(val) {}
+    void accept(ASTVisitor& visitor) override;
+};
+
 class VariableExpr : public Expr {
 public:
     std::string name;
@@ -111,6 +118,14 @@ public:
     void accept(ASTVisitor& visitor) override;
 };
 
+class UnaryExpr : public Expr {
+public:
+    TokenType op;
+    std::unique_ptr<Expr> right;
+    UnaryExpr(TokenType op, std::unique_ptr<Expr> r) : op(op), right(std::move(r)) {}
+    void accept(ASTVisitor& visitor) override;
+};
+
 class BinaryExpr : public Expr {
 public:
     std::unique_ptr<Expr> left;
@@ -121,6 +136,13 @@ public:
 };
 
 class Stmt : public ASTNode {};
+
+class ExprStmt : public Stmt {
+public:
+    std::unique_ptr<Expr> expr;
+    ExprStmt(std::unique_ptr<Expr> e) : expr(std::move(e)) {}
+    void accept(ASTVisitor& visitor) override;
+};
 
 class LetStmt : public Stmt {
 public:
@@ -140,12 +162,9 @@ public:
 
 class PrintStmt : public Stmt {
 public:
-    std::unique_ptr<Expr> expr;
-    std::string stringLiteral; // if printing a string
-    bool isString;
+    std::vector<std::unique_ptr<Expr>> args;
     
-    PrintStmt(std::unique_ptr<Expr> e) : expr(std::move(e)), isString(false) {}
-    PrintStmt(const std::string& str) : stringLiteral(str), isString(true) {}
+    PrintStmt(std::vector<std::unique_ptr<Expr>> a) : args(std::move(a)) {}
     void accept(ASTVisitor& visitor) override;
 };
 
@@ -223,6 +242,7 @@ class ASTVisitor {
 public:
     virtual ~ASTVisitor() = default;
     virtual void visit(NumberExpr& expr) = 0;
+    virtual void visit(StringExpr& expr) = 0;
     virtual void visit(VariableExpr& expr) = 0;
     virtual void visit(VectorExpr& expr) = 0;
     virtual void visit(MatrixExpr& expr) = 0;
@@ -231,7 +251,9 @@ public:
     virtual void visit(LoadCSVExpr& expr) = 0;
     virtual void visit(PropertyGetExpr& expr) = 0;
     virtual void visit(IndexExpr& expr) = 0;
+    virtual void visit(UnaryExpr& expr) = 0;
     virtual void visit(BinaryExpr& expr) = 0;
+    virtual void visit(ExprStmt& stmt) = 0;
     virtual void visit(LetStmt& stmt) = 0;
     virtual void visit(AssignStmt& stmt) = 0;
     virtual void visit(PrintStmt& stmt) = 0;

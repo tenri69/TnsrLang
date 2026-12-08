@@ -51,6 +51,10 @@ public:
     Environment(Environment* enclosing) : enclosing(enclosing) {}
 
     void define(const std::string& name, Tensor value) {
+        values[name] = value;
+    }
+
+    void assign(const std::string& name, Tensor value) {
         Environment* curr = this;
         while (curr) {
             if (curr->values.count(name)) {
@@ -59,7 +63,7 @@ public:
             }
             curr = curr->enclosing;
         }
-        values[name] = value;
+        throw std::runtime_error("Undefined variable: " + name);
     }
     
     void defineFunc(const std::string& name, FunctionStmt* func) {
@@ -112,6 +116,7 @@ public:
 
     // ASTVisitor interface
     void visit(NumberExpr& expr) override;
+    void visit(StringExpr& expr) override;
     void visit(VariableExpr& expr) override;
     void visit(VectorExpr& expr) override;
     void visit(MatrixExpr& expr) override;
@@ -120,7 +125,9 @@ public:
     void visit(LoadCSVExpr& expr) override;
     void visit(PropertyGetExpr& expr) override;
     void visit(IndexExpr& expr) override;
+    void visit(UnaryExpr& expr) override;
     void visit(BinaryExpr& expr) override;
+    void visit(ExprStmt& stmt) override;
     void visit(LetStmt& stmt) override;
     void visit(AssignStmt& stmt) override;
     void visit(PrintStmt& stmt) override;

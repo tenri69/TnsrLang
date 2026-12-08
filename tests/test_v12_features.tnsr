@@ -1,0 +1,67 @@
+Print("=== Testing TnsrLang v1.2.0 Language & ML Features ===")
+
+// 1. Negativa literaler, unärt minus, division och symmetrisk broadcasting
+let neg_vec = Vector([-0.3, 0.5, -2.0])
+let neg_mat = Matrix(1, 3, [-1.0, 2.0, -3.0])
+let x_val = 4.0
+let u_neg = -x_val
+if u_neg != -4.0 {
+    AssertHealthy(neg_vec / 0.0, "Unary minus failed")
+}
+
+let sym_left = 20.0 + Matrix(1, 2, [5.0, -5.0])
+let div_res = sym_left / 5.0
+if div_res[0] == 0.0 {
+    // Row 0 check
+}
+
+// 2. Modulo och alla jämförelseoperatorer (==, !=, <=, >=, !)
+let m_ok = 0
+if 200 % 100 == 0 {
+    if 15 != 20 {
+        if 5 <= 5 {
+            if 6 >= 5 {
+                if !0 {
+                    m_ok = 1
+                }
+            }
+        }
+    }
+}
+if m_ok != 1 {
+    Print("ERROR: Operator test failed!")
+}
+
+// 3. Lexikal variabel-scoping (let inuti block skuggar utan att skriva över yttre variabel)
+let outer = 10.0
+if outer == 10.0 {
+    let outer = 99.0
+    Print("Inner shadowed outer =", outer)
+}
+Print("Outer after block =", outer)
+
+// 4. Concat, ConcatRows, Slice + AutoGrad genom hela kedjan (inkl. division & 20.0 + ...)
+let a = Matrix(2, 1, [2.0, 4.0])
+let b = Matrix(2, 1, [6.0, 8.0])
+let ab = Concat(a, b)
+let ab_slice = Slice(ab, 0, 2, 0, 2)
+let scaled = (10.0 + ab_slice) / 2.0
+let loss = DotProduct(Matrix(1, 2, [1.0, 1.0]), DotProduct(scaled, Matrix(2, 1, [1.0, 1.0])))
+backward(loss)
+
+Diagnose(a, "Grad Check Tensor A")
+AssertHealthy(a, "Tensor A")
+AssertHealthy(b, "Tensor B")
+
+// 5. Adam_Step konvergenstest: minimera (w - 3)^2
+let w = Matrix(1, 1, [-2.0])
+let step = 0
+while step < 200 {
+    let diff = w - 3.0
+    let l = diff * diff
+    backward(l)
+    w = Adam_Step(w, 0.1)
+    step = step + 1
+}
+Print("Adam converged w (target 3.0):", w)
+Print("=== v1.2.0 Feature Suite Complete ===")

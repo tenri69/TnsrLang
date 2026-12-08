@@ -39,6 +39,15 @@ struct TensorImpl {
     size_t rows() const { return shape.size() > 0 ? shape[0] : 1; }
     size_t cols() const { return shape.size() > 1 ? shape[1] : 1; }
     
+    // Optional string metadata (used for StringExpr arguments such as labels)
+    std::string label;
+    bool is_string = false;
+
+    // Lazy Adam optimizer state (allocated only when AdamStep is called)
+    std::vector<double> adam_m;
+    std::vector<double> adam_v;
+    size_t adam_t = 0;
+
     // AutoGrad
     std::vector<std::shared_ptr<TensorImpl>> parents;
     std::function<void()> backward_op;
@@ -81,6 +90,13 @@ public:
     Tensor(size_t r, size_t c, const std::vector<double>& vals) : impl(std::make_shared<TensorImpl>(std::vector<size_t>{r, c}, vals)) {}
     Tensor(std::shared_ptr<TensorImpl> impl) : impl(impl) {}
 
+    static Tensor FromString(const std::string& str) {
+        Tensor t(1, 1, {0.0});
+        t.impl->label = str;
+        t.impl->is_string = true;
+        return t;
+    }
+
     size_t rows() const { return impl->shape.size() > 0 ? impl->shape[0] : 1; }
     size_t cols() const { return impl->shape.size() > 1 ? impl->shape[1] : 1; }
 
@@ -100,6 +116,7 @@ public:
     Tensor operator-(const Tensor& other) const;
     Tensor operator*(const Tensor& other) const; // Element-wise multiplication
     Tensor operator*(double scalar) const;
+    Tensor operator/(const Tensor& other) const;
 
     Tensor get_row(size_t index) const;
 
@@ -129,6 +146,9 @@ void SaveTensor(const Tensor& t, const std::string& filename);
 Tensor LoadTensor(const std::string& filename);
 Tensor LoadCSV(const std::string& filename);
 Tensor RandomMatrix(size_t rows, size_t cols);
+Tensor RandUniform(size_t rows, size_t cols);
+Tensor Concat(const std::vector<Tensor>& tensors, size_t axis = 1);
+Tensor AdamStep(Tensor w, double lr, double beta1 = 0.9, double beta2 = 0.999, double eps = 1e-8);
 
 /**
  * @brief Slices a tensor to extract a submatrix.

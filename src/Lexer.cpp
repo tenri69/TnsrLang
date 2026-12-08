@@ -27,7 +27,7 @@ namespace tnsr {
 // and breaks it down into a stream of meaningful 'Tokens' (e.g. IDENTIFIER, NUMBER, PLUS).
 // This is the first step of the compiler pipeline.
 
-Lexer::Lexer(const std::string& source) : source(source), current(0) {}
+Lexer::Lexer(const std::string& source) : source(source), current(0), line(1) {}
 
 char Lexer::peek() const {
     if (isAtEnd()) return '\0';
@@ -35,7 +35,9 @@ char Lexer::peek() const {
 }
 
 char Lexer::advance() {
-    return source[current++];
+    char c = source[current++];
+    if (c == '\n') line++;
+    return c;
 }
 
 bool Lexer::isAtEnd() const {
@@ -57,15 +59,17 @@ void Lexer::skipWhitespaceAndComments() {
 }
 
 Token Lexer::number() {
+    int tokLine = line;
     size_t start = current;
     while (!isAtEnd() && (std::isdigit(peek()) || peek() == '.')) {
         advance();
     }
     std::string text = source.substr(start, current - start);
-    return Token{TokenType::NUMBER, text, std::stod(text)};
+    return Token{TokenType::NUMBER, text, std::stod(text), tokLine};
 }
 
 Token Lexer::identifierOrKeyword() {
+    int tokLine = line;
     size_t start = current;
     while (!isAtEnd() && (std::isalnum(peek()) || peek() == '_')) {
         advance();
@@ -89,10 +93,11 @@ Token Lexer::identifierOrKeyword() {
     else if (text == "LoadCSV") type = TokenType::LOAD_CSV;
     else if (text == "while") type = TokenType::WHILE;
     
-    return Token{type, text, 0.0};
+    return Token{type, text, 0.0, tokLine};
 }
 
 Token Lexer::stringLiteral() {
+    int tokLine = line;
     // Assume we've already consumed the opening quote
     size_t start = current;
     while (!isAtEnd() && peek() != '"') {
@@ -100,12 +105,12 @@ Token Lexer::stringLiteral() {
     }
     
     if (isAtEnd()) {
-        throw std::runtime_error("Unterminated string.");
+        throw std::runtime_error("Line " + std::to_string(tokLine) + ": Unterminated string.");
     }
     
     std::string text = source.substr(start, current - start);
     advance(); // Consume the closing quote
-    return Token{TokenType::STRING, text, 0.0};
+    return Token{TokenType::STRING, text, 0.0, tokLine};
 }
 
 // Main tokenization loop. Reads characters until the source is exhausted.
@@ -116,6 +121,7 @@ std::vector<Token> Lexer::tokenize() {
         skipWhitespaceAndComments();
         if (isAtEnd()) break;
         
+        int tokLine = line;
         char c = peek();
         
         if (std::isalpha(c) || c == '_') {
@@ -128,27 +134,58 @@ std::vector<Token> Lexer::tokenize() {
         } else {
             advance();
             switch (c) {
-                case '=': tokens.push_back(Token{TokenType::EQUALS, "=", 0}); break;
-                case '(': tokens.push_back(Token{TokenType::LPAREN, "(", 0}); break;
-                case ')': tokens.push_back(Token{TokenType::RPAREN, ")", 0}); break;
-                case '[': tokens.push_back(Token{TokenType::LBRACKET, "[", 0}); break;
-                case ']': tokens.push_back(Token{TokenType::RBRACKET, "]", 0}); break;
-                case '{': tokens.push_back(Token{TokenType::LBRACE, "{", 0}); break;
-                case '}': tokens.push_back(Token{TokenType::RBRACE, "}", 0}); break;
-                case '+': tokens.push_back(Token{TokenType::PLUS, "+", 0}); break;
-                case '-': tokens.push_back(Token{TokenType::MINUS, "-", 0}); break;
-                case '*': tokens.push_back(Token{TokenType::STAR, "*", 0}); break;
-                case '<': tokens.push_back(Token{TokenType::LESS, "<", 0}); break;
-                case '>': tokens.push_back(Token{TokenType::GREATER, ">", 0}); break;
-                case ',': tokens.push_back(Token{TokenType::COMMA, ",", 0}); break;
-                case '.': tokens.push_back(Token{TokenType::DOT, ".", 0}); break;
+                case '=':
+                    if (peek() == '=') {
+                        advance();
+                        tokens.push_back(Token{TokenType::EQUAL_EQUAL, "==", 0, tokLine});
+                    } else {
+                        tokens.push_back(Token{TokenType::EQUALS, "=", 0, tokLine});
+                    }
+                    break;
+                case '!':
+                    if (peek() == '=') {
+                        advance();
+                        tokens.push_back(Token{TokenType::BANG_EQUAL, "!=", 0, tokLine});
+                    } else {
+                        tokens.push_back(Token{TokenType::BANG, "!", 0, tokLine});
+                    }
+                    break;
+                case '(': tokens.push_back(Token{TokenType::LPAREN, "(", 0, tokLine}); break;
+                case ')': tokens.push_back(Token{TokenType::RPAREN, ")", 0, tokLine}); break;
+                case '[': tokens.push_back(Token{TokenType::LBRACKET, "[", 0, tokLine}); break;
+                case ']': tokens.push_back(Token{TokenType::RBRACKET, "]", 0, tokLine}); break;
+                case '{': tokens.push_back(Token{TokenType::LBRACE, "{", 0, tokLine}); break;
+                case '}': tokens.push_back(Token{TokenType::RBRACE, "}", 0, tokLine}); break;
+                case '+': tokens.push_back(Token{TokenType::PLUS, "+", 0, tokLine}); break;
+                case '-': tokens.push_back(Token{TokenType::MINUS, "-", 0, tokLine}); break;
+                case '*': tokens.push_back(Token{TokenType::STAR, "*", 0, tokLine}); break;
+                case '/': tokens.push_back(Token{TokenType::SLASH, "/", 0, tokLine}); break;
+                case '%': tokens.push_back(Token{TokenType::PERCENT, "%", 0, tokLine}); break;
+                case '<':
+                    if (peek() == '=') {
+                        advance();
+                        tokens.push_back(Token{TokenType::LESS_EQUAL, "<=", 0, tokLine});
+                    } else {
+                        tokens.push_back(Token{TokenType::LESS, "<", 0, tokLine});
+                    }
+                    break;
+                case '>':
+                    if (peek() == '=') {
+                        advance();
+                        tokens.push_back(Token{TokenType::GREATER_EQUAL, ">=", 0, tokLine});
+                    } else {
+                        tokens.push_back(Token{TokenType::GREATER, ">", 0, tokLine});
+                    }
+                    break;
+                case ',': tokens.push_back(Token{TokenType::COMMA, ",", 0, tokLine}); break;
+                case '.': tokens.push_back(Token{TokenType::DOT, ".", 0, tokLine}); break;
                 default:
-                    throw std::runtime_error("Unexpected character: " + std::string(1, c));
+                    throw std::runtime_error("Line " + std::to_string(tokLine) + ": Unexpected character: " + std::string(1, c));
             }
         }
     }
     
-    tokens.push_back(Token{TokenType::END_OF_FILE, "", 0});
+    tokens.push_back(Token{TokenType::END_OF_FILE, "", 0, line});
     return tokens;
 }
 

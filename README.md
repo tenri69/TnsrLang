@@ -91,6 +91,12 @@ Train an MLP (4 -> 16 -> 3) on the canonical 150-sample Iris dataset to classify
 ./tnsrlang examples/demo_iris.tnsr
 ```
 
+### 4. Continuous Regression with Adam Optimizer
+Train a 2-layer regression network (`3 -> 16 -> 1`) on multi-feature synthetic sensor data using `RandUniform`, `Concat`, `MSELoss`, and `Adam_Step`:
+```bash
+./tnsrlang examples/demo_regression.tnsr
+```
+
 ### 4. Neural Network Debugger
 
 TnsrLang includes a native Neural Network Debugger designed to detect, isolate, and remedy "silent" machine learning bugs such as dying ReLUs, vanishing/exploding gradients, and `NaN`/`Inf` numerical contamination:

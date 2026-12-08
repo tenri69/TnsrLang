@@ -22,28 +22,34 @@ let weights = Matrix(2, 2, [
     0.3, 0.4
 ])
 
-// Random Normal Initialized Matrix (Rows, Columns)
+// Random Normal Initialized Matrix N(0, 0.1) (Rows, Columns)
 let W1 = RandomMatrix(784, 64)
+
+// Random Uniform Initialized Matrix [0.0, 1.0) (Rows, Columns)
+let X_rand = RandUniform(500, 1) * 20.0
 ```
 
 ---
 
 ## 2. Arithmetic & Broadcasting
 
-Standard arithmetic operators work directly on tensors. Broadcasting rules apply automatically for matching dimensions or scalar expansion:
+Standard arithmetic and comparison operators work directly on tensors (`+`, `-`, `*`, `/`, `%`, unary `-`, `!`, `==`, `!=`, `<`, `<=`, `>`, `>=`). Symmetric broadcasting rules apply automatically for matching dimensions, row/column vectors, or scalar expansion on either side:
 
 ```javascript
-let a = Vector([1.0, 2.0])
+let a = Vector([-1.0, 2.0])
 let b = Vector([3.0, 4.0])
 
-// Element-wise operations
+// Element-wise operations & unary negation
 let sum  = a + b
 let diff = a - b
 let prod = a * b
+let quot = a / b
+let neg  = -a
 
-// Scalar multiplication / broadcasting
-let scaled = a * 0.5
-let shifted = a + 1.0
+// Symmetric scalar broadcasting & modulo
+let scaled  = a * 0.5
+let shifted = 20.0 + a
+let is_step = (200 % 100 == 0)
 ```
 
 ---
@@ -76,9 +82,13 @@ let softmax_out = Softmax(logits)   // e^x_i / sum(e^x)
 // Load CSV into a 2D Tensor
 let data = LoadCSV("data/mnist_train.csv")
 
-// Slicing: Slice(tensor, row_start, row_end, col_start, col_end)
+// Slicing (Differentiable): Slice(tensor, row_start, row_end, col_start, col_end)
 let labels = Slice(data, 0, 1000, 0, 1)
 let pixels = Slice(data, 0, 1000, 1, 785)
+
+// Concatenation (Differentiable): horizontally (columns) or vertically (rows)
+let features = Concat(col1, col2, col3)
+let stacked  = ConcatRows(batch1, batch2)
 
 // One-Hot Encoding: OneHot(labels_tensor, num_classes)
 let targets = OneHot(labels, 10)
@@ -162,9 +172,9 @@ let loss   = CrossEntropyLoss(logits, Y)
 // 3. Compute gradients for all ancestors
 backward(loss)
 
-// 4. Update weights using Stochastic Gradient Descent
+// 4. Update weights using SGD or Adam (clears gradients in-place)
 W1 = SGD_Step(W1, lr)
-W2 = SGD_Step(W2, lr)
+W2 = Adam_Step(W2, 0.01)
 ```
 
 ---
@@ -172,8 +182,9 @@ W2 = SGD_Step(W2, lr)
 ## 7. I/O & Persistence
 
 ```javascript
-// Print text or tensor contents
+// Print single values or formatted multi-argument lines
 Print("Training completed!")
+Print("Epoch", epoch, "- Loss:", loss)
 Print(W1)
 
 // Save weights to binary disk format
@@ -188,11 +199,11 @@ let restored_W1 = Load("weights/W1.tnsrdata")
 ## 8. Neural Network Debugger Primitives
 
 ```javascript
-// Detailed health report (dimensions, min/max/mean/std, dead neurons, grad norm)
-let _ = Diagnose(W1)
+// Detailed health report with optional custom label
+Diagnose(W1, "Hidden Weights W1")
 
 // Throw runtime error immediately if NaN or Inf are detected
-let _ = AssertHealthy(hidden)
+AssertHealthy(hidden, "Hidden Layer")
 
 // Calculate gradient L2 norm
 let gnorm = GradNorm(W1)
@@ -201,7 +212,7 @@ let gnorm = GradNorm(W1)
 let dead_ratio = DeadRatio(hidden)
 
 // Clip gradient to prevent exploding gradients (in-place)
-let _ = ClipGradNorm(W1, 1.0)
+ClipGradNorm(W1, 1.0)
 ```
 
 ---

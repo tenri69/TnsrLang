@@ -26,12 +26,15 @@ namespace tnsr {
 // with execution logic.
 
 void NumberExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
+void StringExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void VariableExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void VectorExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void MatrixExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void CallExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void LoadExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
+void UnaryExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void BinaryExpr::accept(ASTVisitor& visitor) { visitor.visit(*this); }
+void ExprStmt::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void LetStmt::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void AssignStmt::accept(ASTVisitor& visitor) { visitor.visit(*this); }
 void PrintStmt::accept(ASTVisitor& visitor) { visitor.visit(*this); }

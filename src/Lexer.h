@@ -55,8 +55,15 @@ enum class TokenType {
     PLUS,
     MINUS,
     STAR,
+    SLASH,
+    PERCENT,
+    BANG,
+    EQUAL_EQUAL,
+    BANG_EQUAL,
     LESS,
+    LESS_EQUAL,
     GREATER,
+    GREATER_EQUAL,
     COMMA,
     DOT,
     END_OF_FILE,
@@ -70,6 +77,7 @@ struct Token {
     TokenType type;
     std::string text;
     double numberValue; // Populated only if type is TokenType::NUMBER
+    int line = 1;
 };
 
 /**
@@ -84,6 +92,7 @@ public:
 private:
     std::string source;
     size_t current;
+    int line;
 
     char peek() const;
     char advance();

@@ -1,0 +1,59 @@
+Print("==========================================")
+Print("   TnsrLang Regression Demo (Adam + v1.2) ")
+Print("==========================================")
+
+// 1. Skapa syntetisk sensordata (500 prover)
+let oxygen = RandUniform(500, 1) * 20.0
+let exhaust_gas = RandUniform(500, 1) * 100.0
+let fuel = RandUniform(500, 1) * 10.0
+
+// Slå ihop kolumnerna till indatamatris X (500 x 3)
+let X = Concat(oxygen, exhaust_gas, fuel)
+
+// Rätt temperatur enligt fysikalisk formel
+let y = 20.0 + (exhaust_gas * 0.5) + (fuel * 2.0) - (oxygen * 0.3)
+
+// 2. Tvålagers regressionsmodell: Linear(3, 16) -> ReLU -> Linear(16, 1)
+let W1 = RandomMatrix(3, 16)
+let b1 = RandomMatrix(1, 16)
+let W2 = RandomMatrix(16, 1)
+let b2 = RandomMatrix(1, 1)
+
+fn model(x, w1, b1, w2, b2) {
+    let hidden = ReLU(DotProduct(x, w1) + b1)
+    return DotProduct(hidden, w2) + b2
+}
+
+let lr = 0.02
+
+// 3. Träna modellen med Adam i 500 epoker
+let epoch = 0
+while epoch < 500 {
+    let pred = model(X, W1, b1, W2, b2)
+    let loss = MSELoss(pred, y)
+
+    backward(loss)
+
+    if epoch % 100 == 0 {
+        Print("Epoch", epoch, "- Fel (MSE loss):", loss)
+    }
+
+    W1 = Adam_Step(W1, lr)
+    b1 = Adam_Step(b1, lr)
+    W2 = Adam_Step(W2, lr)
+    b2 = Adam_Step(b2, lr)
+
+    epoch = epoch + 1
+}
+
+// Diagnostik med namngivna etiketter utan dummy-variabel
+Diagnose(W1, "Hidden Weights W1")
+AssertHealthy(W1, "Hidden Weights W1")
+AssertHealthy(W2, "Output Weights W2")
+
+// 4. Testa med egna siffror: oxygen=10, exhaust_gas=50, fuel=5 (rätt svar = 52.0)
+let test_data = Matrix(1, 3, [10.0, 50.0, 5.0])
+let gissning = model(test_data, W1, b1, W2, b2)
+
+Print("Modellen gissar att tempen är:", gissning, "grader (facit: 52.0000)")
+Print("==========================================")

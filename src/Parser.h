@@ -60,9 +60,11 @@ private:
     std::unique_ptr<BackwardStmt> parseBackwardStmt();
     
     std::unique_ptr<Expr> parseExpression();
+    std::unique_ptr<Expr> parseEquality();
     std::unique_ptr<Expr> parseComparison();
     std::unique_ptr<Expr> parseTerm();
     std::unique_ptr<Expr> parseFactor();
+    std::unique_ptr<Expr> parseUnary();
     std::unique_ptr<Expr> parseCall();
     std::unique_ptr<Expr> parsePrimary();
     
